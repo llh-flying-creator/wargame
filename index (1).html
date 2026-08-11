@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>双人战争对战模拟游戏 - 纯战船·地形城池系数专属版</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif; background: radial-gradient(ellipse at top, #0d1626 0%, #070b14 100%); color: #c8d6e5; min-height: 100vh; }
+.game-container { max-width: 1440px; margin: 0 auto; padding: 10px; }
+
+.header { text-align: center; padding: 10px 0 14px; border-bottom: 1px solid #1e3a5f; margin-bottom: 10px; }
+.header h1 { font-size: 1.5em; background: linear-gradient(90deg,#4fc3f7,#ffd54f,#ef5350); -webkit-background-clip: text; background-clip: text; color: transparent; letter-spacing: 2px; }
+.header .subtitle { font-size: 0.72em; color: #78909c; margin-top: 4px; }
+.header .phase-bar { display:flex; justify-content:center; gap:6px; margin-top:8px; font-size:0.7em; }
+.header .phase-bar span { padding:2px 8px; border-radius:10px; background:#141f33; color:#546e7a; }
+.header .phase-bar span.active { background:#ffd54f; color:#0d1420; font-weight:bold; box-shadow:0 0 8px rgba(255,213,79,.4); }
+
+/* ========== 地图 ========== */
+.map-wrap { background: linear-gradient(180deg,#0b1220,#0a0f1a); border: 1px solid #1e3a5f; border-radius: 12px; padding: 12px; margin-bottom: 10px; box-shadow: 0 4px 24px rgba(0,0,0,0.5); }
+.map-title { text-align: center; color: #4fc3f7; font-size: 0.9em; letter-spacing: 4px; margin-bottom: 8px; }
+.map-grid { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; user-select: none; }
+.cell { position: relative; aspect-ratio: 1/1; border-radius: 4px; cursor: pointer; overflow: hidden; transition: transform .12s, box-shadow .12s; border: 1px solid rgba(0,0,0,0.25); }
+.cell:hover { transform: scale(1.06); z-index: 5; box-shadow: 0 0 12px rgba(79,195,247,0.6); }
+.cell .t { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: clamp(10px, 1.4vw, 22px); }
+
+/* 地形 */
+.ter-plains { background: linear-gradient(135deg, #3d6b35 0%, #2c5227 60%, #24451f 100%); }
+.ter-forest { background: linear-gradient(135deg, #2e5c2a 0%, #1f421d 100%); }
+.ter-river  { background: linear-gradient(160deg, #1c4e79 0%, #163a5c 50%, #122e49 100%); }
+.ter-river::after { content:''; position:absolute; inset:0; background: repeating-linear-gradient(115deg, rgba(255,255,255,0.06) 0 6px, transparent 6px 14px); animation: flow 3s linear infinite; }
+@keyframes flow { from { background-position: 0 0; } to { background-position: 40px 0; } }
+.ter-mountain { background: linear-gradient(160deg, #5d5142 0%, #453c30 55%, #332c22 100%); }
+.ter-mountain::before { content:''; position:absolute; left:15%; right:15%; top:8%; height:45%;
+  background: linear-gradient(160deg,#8a7a63,#5d5142); clip-path: polygon(50% 0, 100% 100%, 0 100%); opacity:.85; }
+
+/* 城池 */
+.city-mark { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 2; }
+.city-mark .castle { font-size: clamp(12px, 1.6vw, 26px); filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+.city-mark .cname { font-size: clamp(6px, .55vw, 9px); background: rgba(0,0,0,.55); padding: 0 3px; border-radius: 3px; color: #fff; line-height: 1.3; white-space: nowrap; }
+.cell.own1 { box-shadow: inset 0 0 0 2px #42a5f5, inset 0 0 14px rgba(66,165,245,.45); }
+.cell.own2 { box-shadow: inset 0 0 0 2px #ef5350, inset 0 0 14px rgba(239,83,80,.45); }
+.cell.lost-city { filter: saturate(.4) brightness(.7); }
+
+/* 浮桥 */
+.bridge-mark { position: absolute; inset: 18% 4%; z-index: 2; background: repeating-linear-gradient(90deg,#7a5c3a 0 5px,#5f4630 5px 7px); border: 1px solid #3e2f1f; border-radius: 2px; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+
+/* 军队徽章 */
+.army-badge { position: absolute; z-index: 3; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: bold; color: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.7); border: 1.5px solid rgba(255,255,255,.5); }
+.army-badge[draggable="true"] { cursor: grab; }
+.army-badge[draggable="true"]:hover { filter: brightness(1.2); }
+.army-badge.b1 { background: linear-gradient(160deg,#1e88e5,#0d47a1); }
+.army-badge.b2 { background: linear-gradient(160deg,#e53935,#8e0000); }
+.army-badge.pos-a { bottom: 2px; left: 2px; }
+.army-badge.pos-b { bottom: 2px; right: 2px; }
+.army-badge .ship-dot { font-size: 8px; margin-left: 1px; }
+
+.cell.deploy-target { animation: targetPulse 1s infinite; }
+@keyframes targetPulse { 0%,100% { box-shadow: inset 0 0 0 2px #ffd54f; } 50% { box-shadow: inset 0 0 0 2px #ffd54f, inset 0 0 18px rgba(255,213,79,.8); } }
+.cell.reach { box-shadow: inset 0 0 0 2px rgba(102,187,106,.9), inset 0 0 10px rgba(102,187,106,.35); }
+.cell.target-enemy { box-shadow: inset 0 0 0 2px #ff5252 !important; animation: enemyPulse 1s infinite; }
+@keyframes enemyPulse { 0%,100% { box-shadow: inset 0 0 0 2px #ff5252; } 50% { box-shadow: inset 0 0 0 3px #ff8a80, inset 0 0 16px rgba(255,82,82,.7); } }
+.cell.no-reach { filter: brightness(.55) saturate(.6); }
+.battle-mark { position: absolute; top: 1px; right: 2px; z-index: 4; font-size: clamp(8px,1vw,14px); animation: targetPulse 1s infinite; text-shadow: 0 1px 2px #000; }
+
+.legend { display: flex; justify-content: center; gap: 18px; margin-top: 8px; font-size: 0.7em; color: #90a4ae; flex-wrap: wrap; }
+.legend span { display: flex; align-items: center; gap: 4px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+/* 选中军团指示 */
+.cell.selected { box-shadow: inset 0 0 0 2px #ffd54f, inset 0 0 18px rgba(255,213,79,.5) !important; }
+
+/* 拖拽相关 */
+.troop-card { cursor: grab; }
+.troop-card.dragging { opacity: 0.4; cursor: grabbing; }
+.cell.drag-over { box-shadow: inset 0 0 0 3px #ffd54f, inset 0 0 20px rgba(255,213,79,.7) !important; filter: brightness(1.2); }
+.cell.drag-no { box-shadow: inset 0 0 0 2px #ef5350 !important; filter: brightness(.7); }
+.drag-ghost { position: fixed; pointer-events: none; z-index: 500; background: linear-gradient(160deg,#1e88e5,#0d47a1); color:#fff; padding:4px 10px; border-radius: 10px; font-size: 12px; font-weight: bold; box-shadow: 0 4px 12px rgba(0,0,0,.6); border:1.5px solid rgba(255,255,255,.5); transform: translate(-50%,-50%); }
+.btn-info[draggable="true"] { cursor: grab; }
+.btn-info[draggable="true"]:hover { filter: brightness(1.15); }
+
+/* 浮动提示 */
+.floating-tip { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #101a2c; border: 1px solid #ffd54f; color: #ffd54f; padding: 8px 20px; border-radius: 6px; z-index: 200; font-size: 0.85em; animation: tipFade 2.5s ease-out forwards; }
+@keyframes tipFade { 0%{opacity:0; transform:translateX(-50%) translateY(-10px);} 15%{opacity:1; transform:translateX(-50%) translateY(0);} 85%{opacity:1;} 100%{opacity:0;} }
+
+/* 进度条 */
+.progress-bar { height: 6px; background: #141f33; border-radius: 3px; overflow: hidden; margin-top: 3px; }
+.progress-fill { height: 100%; background: linear-gradient(90deg, #4fc3f7, #ffd54f); transition: width 0.3s; }
+
+/* ========== 回合栏 ========== */
+.turn-bar { display: flex; justify-content: space-between; align-items: center; background: linear-gradient(90deg,#101a2c,#0d1420); padding: 10px 16px; border-radius: 10px; margin-bottom: 10px; border: 1px solid #1e3a5f; }
+.turn-info { font-size: 1.05em; font-weight: bold; color: #ffd54f; }
+.turn-phase { font-size: 0.82em; color: #90caf9; }
+.btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 0.85em; font-weight: bold; transition: all .15s; }
+.btn:hover { opacity: .85; transform: translateY(-1px); }
+.btn:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+.btn-primary { background: #1565c0; color: #fff; }
+.btn-danger { background: #c62828; color: #fff; }
+.btn-success { background: #2e7d32; color: #fff; }
+.btn-warning { background: #f57f17; color: #fff; }
+.btn-info { background: #00838f; color: #fff; }
+.btn-sm { padding: 4px 10px; font-size: 0.72em; }
+
+/* ========== 玩家面板 ========== */
+.main-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.player-panel { background: linear-gradient(180deg,#101a2c,#0c1220); border-radius: 10px; padding: 12px; border: 1px solid #1e3a5f; }
+.player-panel.active { border-color: #4fc3f7; box-shadow: 0 0 16px rgba(79,195,247,.18); }
+.player-panel.p1 { border-left: 3px solid #42a5f5; }
+.player-panel.p2 { border-left: 3px solid #ef5350; }
+.player-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.player-name { font-size: 1.05em; font-weight: bold; }
+.p1 .player-name { color: #42a5f5; } .p2 .player-name { color: #ef5350; }
+.resource-row { display: flex; gap: 16px; margin-bottom: 6px; font-size: 0.82em; flex-wrap: wrap; }
+.resource-item { display: flex; align-items: center; gap: 4px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.dot.food { background: #66bb6a; } .dot.gold { background: #ffa726; } .dot.prestige { background: #ab47bc; }
+
+.sec-title { font-size: 0.8em; color: #90caf9; margin: 8px 0 5px; border-bottom: 1px solid #1e3a5f; padding-bottom: 3px; }
+.city-card { background: #141f33; border-radius: 6px; padding: 6px 9px; margin-bottom: 5px; border: 1px solid #2a3f5f; font-size: 0.75em; display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.city-card.lost { opacity: .45; }
+.city-card .cn { font-weight: bold; } .city-card .lv { color: #ffd54f; }
+.city-card .cs { color: #80cbc4; } .city-card .cb { color: #ffcc80; }
+.troop-card { background: #141f33; border-radius: 6px; padding: 6px 9px; margin-bottom: 4px; border: 1px solid #2a3f5f; font-size: 0.75em; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.troop-card.sel { border-color: #ffd54f; box-shadow: 0 0 8px rgba(255,213,79,.3); }
+.troop-card .ts { color: #4fc3f7; font-size: 0.68em; }
+
+/* ========== 操作区 ========== */
+.actions-section { background: linear-gradient(180deg,#101a2c,#0c1220); border-radius: 10px; padding: 12px; border: 1px solid #1e3a5f; margin-top: 10px; }
+.action-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.action-card { background: #141f33; border-radius: 8px; padding: 10px; border: 1px solid #2a3f5f; }
+.action-card h4 { font-size: 0.78em; color: #90caf9; margin-bottom: 5px; }
+.action-card .input-row { display: flex; gap: 6px; align-items: center; margin-top: 4px; flex-wrap: wrap; }
+.action-card input, .action-card select { background: #0a0f1a; border: 1px solid #2a3f5f; color: #c8d6e5; padding: 4px 8px; border-radius: 4px; font-size: 0.75em; }
+.action-card label { font-size: 0.68em; color: #78909c; display: block; margin-top: 3px; }
+
+/* ========== 日志 ========== */
+.log-section { background: #0c1220; border-radius: 10px; padding: 12px; border: 1px solid #1e3a5f; margin-top: 10px; max-height: 180px; overflow-y: auto; }
+.log-entry { font-size: 0.72em; padding: 3px 0; border-bottom: 1px solid #141f33; }
+.log-entry.combat { color: #ff8a65; } .log-entry.system { color: #78909c; }
+.log-entry.econ { color: #81c784; } .log-entry.win { color: #ffd54f; font-weight: bold; }
+
+/* ========== 弹窗 ========== */
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.85); z-index: 100; justify-content: center; align-items: center; }
+.modal-overlay.show { display: flex; }
+.modal { background: #101a2c; border: 2px solid #4fc3f7; border-radius: 12px; padding: 20px; max-width: 560px; width: 92%; max-height: 85vh; overflow-y: auto; }
+.modal h3 { color: #ffd54f; margin-bottom: 10px; }
+.result-row { font-size: 0.8em; margin: 3px 0; }
+.result-row.winner { color: #66bb6a; font-size: 1.05em; font-weight: bold; }
+
+.hint { text-align: center; color: #ffd54f; font-size: 0.78em; margin: 6px 0; min-height: 18px; }
+@media (max-width: 960px) { .main-layout { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="game-container">
+  <div class="header">
+    <h1>⚓ 双人战争对战模拟游戏 ⚔️</h1>
+    <div class="subtitle">纯战船 · 地形城池系数专属版 ｜ 依地势定城防，凭战船控水域，择战法决胜负</div>
+    <div class="phase-bar" id="phaseBar">
+      <span data-phase="economy">经济</span>
+      <span data-phase="operate">运营</span>
+      <span data-phase="deploy">部署</span>
+      <span data-phase="tactic">战法</span>
+      <span data-phase="battle">战斗</span>
+      <span data-phase="endturn">收尾</span>
+    </div>
+  </div>
+
+  <div class="map-wrap">
+    <div class="map-title">— 战 场 全 图 —</div>
+    <div class="map-grid" id="mapGrid"></div>
+    <div class="hint" id="mapHint"></div>
+    <div class="legend">
+      <span><i style="background:#2c5227"></i>平原</span>
+      <span><i style="background:#1f421d"></i>森林(平原)</span>
+      <span><i style="background:#163a5c"></i>河流(战船+0.2)</span>
+      <span><i style="background:#453c30"></i>山脉(守+0.25/战船禁行)</span>
+      <span><i style="background:#7a5c3a"></i>浮桥</span>
+      <span>🏰城池</span>
+      <span style="color:#42a5f5;">● 玩家1军团</span>
+      <span style="color:#ef5350;">● 玩家2军团</span>
+    </div>
+  </div>
+
+  <div class="turn-bar">
+    <div class="turn-info" id="turnInfo">回合 1</div>
+    <div class="turn-phase" id="turnPhase">阶段：经济结算</div>
+    <div>
+      <button class="btn btn-primary" id="btnNextPhase" onclick="nextPhase()">下一阶段 →</button>
+      <button class="btn btn-danger btn-sm" onclick="resetGame()" style="margin-left:8px;">重置游戏</button>
+    </div>
+  </div>
+
+  <div class="main-layout">
+    <div class="player-panel p1 active" id="panelP1"></div>
+    <div class="player-panel p2" id="panelP2"></div>
+  </div>
+
+  <div class="actions-section">
+    <div class="sec-title" id="actionTitle" style="color:#ffd54f;border:none;">📋 当前操作</div>
+    <div class="action-grid" id="actionGrid"></div>
+  </div>
+
+  <div class="log-section">
+    <div class="sec-title">📜 战斗日志</div>
+    <div id="logEntries"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="battleModal">
+  <div class="modal" id="battleModalContent"></div>
+</div>
+
+<script>
+// ==================== 常量 ====================
+const ROWS = 9, COLS = 16;
+const SHIP_TYPES = {
+  light:  { name:'轻型侦察艇', atk:1.10, def:1.00, riverBonus:1.10, landPenalty:0.90, foodCost:30,  goldCost:20,  unlock:'all' },
+  medium: { name:'中型突击战船', atk:1.30, def:1.20, riverBonus:1.15, landPenalty:0.85, foodCost:60,  goldCost:50,  unlock:'all' },
+  heavy:  { name:'重型攻坚楼船', atk:1.80, def:1.30, riverBonus:1.20, landPenalty:0.70, siegeAtk:2.0, foodCost:120, goldCost:100, unlock:'main' },
+  galley: { name:'桨帆战舰', atk:1.45, def:1.25, riverBonus:1.18, landPenalty:0.80, foodCost:80,  goldCost:65,  unlock:'all' }
+};
+const CITY_DEFS = {
+  main:     { name:'滨河主城', terrain:'river',  baseDef:0.35, waterExtra:0.10, cap:80, unlock:['light','medium','heavy'], resourceMult:2.0, prestigeValue:40, prestigeCoef:0.08 },
+  plain:    { name:'平原小城', terrain:'plains', baseDef:0.15, cap:40, unlock:['light','medium'], resourceMult:1.0, prestigeValue:15, prestigeCoef:0.03 },
+  fortress: { name:'靠山临河要塞', terrain:'mountain', baseDef:0.25, mountainExtra:0.10, streamBonus:0.05, cap:40, unlock:['light','medium'], resourceMult:1.2, prestigeValue:25, prestigeCoef:0.05 }
+};
+// 城池位置（镜像对称）
+const CITY_POS = {
+  1: { main:[3,6],  plain:[2,2],  fortress:[5,3] },
+  2: { main:[3,9],  plain:[2,13], fortress:[5,12] }
+};
+const BATTLE_MODES = { annihilate:{name:'全歼模式'}, retreat:{name:'半数逃跑'} };
+const BATTLE_COMBOS = {
+  'annihilate_annihilate': { atk:1.05, def:1.05, desc:'极致决战局' },
+  'annihilate_retreat':    { atk:1.10, def:0.95, desc:'强攻拉扯局' },
+  'retreat_annihilate':    { atk:0.95, def:1.10, desc:'佯攻死守局' },
+  'retreat_retreat':       { atk:1.00, def:1.00, desc:'全员拉扯局' }
+};
+const ANNIHILATE_TABLE = [
+  { range:[0.9,1.01], win:0.55, rMin:0.40, rMax:0.60 },
+  { range:[0.7,0.9],  win:0.70, rMin:0.50, rMax:0.70 },
+  { range:[0.4,0.7],  win:0.85, rMin:0.70, rMax:0.85 },
+  { range:[0.1,0.4],  win:0.95, rMin:0.85, rMax:0.95 },
+  { range:[0.0,0.1],  win:1.00, rMin:0.95, rMax:0.95 }
+];
+const RETREAT_TABLE = [
+  { range:[0.9,1.01], win:0.55, lMin:0.45, lMax:0.55, wLoss:0.30 },
+  { range:[0.7,0.9],  win:0.70, lMin:0.40, lMax:0.50, wLoss:0.20 },
+  { range:[0.4,0.7],  win:0.85, lMin:0.35, lMax:0.45, wLoss:0.10 },
+  { range:[0.1,0.4],  win:0.95, lMin:0.30, lMax:0.40, wLoss:0.05 },
+  { range:[0.0,0.1],  win:1.00, lMin:0.25, lMax:0.35, wLoss:0.00 }
+];
+
+// ==================== 地图生成 ====================
+function buildTerrain() {
+  const t = [];
+  for (let r = 0; r < ROWS; r++) {
+    t.push([]);
+    for (let c = 0; c < COLS; c++) t[r].push('plains');
+  }
+  // 中央主河道 x=7,8 贯通南北
+  for (let r = 0; r < ROWS; r++) { t[r][7] = 'river'; t[r][8] = 'river'; }
+  // 支流 y=6 贯穿东西（连接主河道）
+  for (let c = 0; c < COLS; c++) t[6][c] = 'river';
+  // 北部山脉（对称）
+  const mts = [[0,2],[0,3],[0,4],[1,3],[1,2],[0,13],[0,12],[0,11],[1,12],[1,13]];
+  mts.forEach(([r,c]) => t[r][c] = 'mountain');
+  // 南部山脉（要塞后方，对称）
+  const mts2 = [[7,2],[7,3],[7,4],[8,3],[8,2],[7,13],[7,12],[7,11],[8,12],[8,13]];
+  mts2.forEach(([r,c]) => t[r][c] = 'mountain');
+  // 点缀森林（视觉，按平原计算）
+  const forests = [[1,5],[2,5],[3,1],[4,2],[4,4],[5,1],[7,5],[8,5],[1,10],[2,10],[3,14],[4,13],[4,11],[5,14],[7,10],[8,10],[3,3],[3,12]];
+  forests.forEach(([r,c]) => { if (t[r][c] === 'plains') t[r][c] = 'forest'; });
+  return t;
+}
+const TERRAIN_GRID = buildTerrain();
+
+// ==================== 游戏状态 ====================
+let gameState;
+function newState() {
+  return {
+    turn: 1, phase: 'economy', currentPlayer: 0,
+    players: {
+      1: { food:500, gold:400, prestige:0, prestigeCoef:0, deficitCount:0, battleMode:null },
+      2: { food:500, gold:400, prestige:0, prestigeCoef:0, deficitCount:0, battleMode:null }
+    },
+    cities: [],            // {id,owner,type,level,row,col,...}
+    armies: { 1:[], 2:[] },// {troops,ships[],garrisoned,roundsAway,row,col}
+    bridges: [],           // {row,col}
+    selectedArmy: -1,
+    bridgeMode: false,
+    gameOver: false, winner: null,
+    logs: []
+  };
+}
+
+function initGame() {
+  gameState = newState();
+  for (let p = 1; p <= 2; p++) {
+    for (const type of ['main','plain','fortress']) {
+      const d = CITY_DEFS[type];
+      const [row, col] = CITY_POS[p][type];
+      gameState.cities.push({
+        id: `${p}_${type}`, owner: p, type, level: 1,
+        name: d.name, baseDef: d.baseDef, waterExtra: d.waterExtra||0,
+        mountainExtra: d.mountainExtra||0, streamBonus: d.streamBonus||0,
+        cap: d.cap, unlock: [...d.unlock], resourceMult: d.resourceMult,
+        prestigeValue: d.prestigeValue, prestigeCoef: d.prestigeCoef,
+        row, col
+      });
+    }
+    // 初始：主城一支40兵驻军
+    const mainCity = gameState.cities.find(c => c.id === `${p}_main`);
+    gameState.armies[p].push({ troops: 40, ships: [], garrisoned: true, roundsAway: 0, row: mainCity.row, col: mainCity.col });
+  }
+  addLog('system', '⚔️ 游戏开始！双方各3座城池、主城40驻军。热座模式轮流操作。');
+  renderAll();
+}
+
+// ==================== 工具 ====================
+function getCities(p) { return gameState.cities.filter(c => c.owner === p); }
+function getCap(p) { return getCities(p).reduce((s,c) => s + c.cap, 0); }
+function getTroops(p) { return gameState.armies[p].reduce((s,a) => s + a.troops, 0); }
+function cityAt(row, col) { return gameState.cities.find(c => c.row === row && c.col === col); }
+function bridgeAt(row, col) { return gameState.bridges.find(b => b.row === row && b.col === col); }
+function armiesAt(row, col, p) { return gameState.armies[p].filter(a => a.row === row && a.col === col && a.troops > 0); }
+function showTip(msg) {
+  const tip = document.createElement('div');
+  tip.className = 'floating-tip';
+  tip.textContent = msg;
+  document.body.appendChild(tip);
+  setTimeout(() => tip.remove(), 2500);
+}
+function cityDefCoef(city) {
+  let d = city.baseDef + (city.level - 1) * 0.05;
+  if (city.mountainExtra) d += city.mountainExtra;
+  return d;
+}
+// 移动力：陆军3格，舰队5格（曼哈顿距离）
+function moveRange(army) { return army.ships.length > 0 ? 5 : 3; }
+function dist(r1, c1, r2, c2) { return Math.abs(r1 - r2) + Math.abs(c1 - c2); }
+// 相邻格（含自身格）是否有敌军
+function hasEnemyNear(row, col, p) {
+  const ep = p === 1 ? 2 : 1;
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    if (armiesAt(row + dr, col + dc, ep).length) return true;
+  }
+  return false;
+}
+// 可达性检测
+function canReach(army, p, r, c) {
+  const ter = TERRAIN_GRID[r][c];
+  const hasShip = army.ships.length > 0;
+  if (ter === 'mountain' && hasShip) return false;
+  if (ter === 'river' && !hasShip && !bridgeAt(r, c)) return false;
+  if (army.row == null) {
+    return getCities(p).some(ct => dist(ct.row, ct.col, r, c) <= 1);
+  }
+  const maxR = moveRange(army);
+  const d = dist(army.row, army.col, r, c);
+  if (d > maxR) return false;
+  return true;
+}
+function globalCoef(p) { return Math.min(1.0 + gameState.players[p].prestigeCoef, 1.35); }
+
+// ==================== 经济 ====================
+function doEconomy() {
+  for (let p = 1; p <= 2; p++) {
+    const pl = gameState.players[p];
+    if (pl.deficitCount >= 2) addLog('system', `玩家${p} 连续2回合赤字，本回合全队系数-0.15！`);
+    const foodCost = getTroops(p) * 2;
+    pl.food -= foodCost;
+    let marchCost = 0;
+    gameState.armies[p].forEach(a => {
+      if (!a.garrisoned && a.troops > 0) marchCost += a.troops * Math.min(Math.max(a.roundsAway,1), 3);
+    });
+    pl.gold -= marchCost;
+    const deficit = pl.food < 0 || pl.gold < 0;
+    pl.deficitCount = pl.food < 0 ? pl.deficitCount + 1 : 0;
+    if (pl.gold < 0) pl.gold = 0;
+    let foodProd = 0, goldProd = 0;
+    getCities(p).forEach(c => {
+      const m = c.resourceMult + (c.level - 1) * 0.2;
+      foodProd += 30 * m; goldProd += 20 * m;
+    });
+    if (deficit) { foodProd *= 0.7; goldProd *= 0.7; }
+    pl.food += Math.floor(foodProd);
+    pl.gold += Math.floor(goldProd);
+    addLog('econ', `玩家${p}：维持-${foodCost}粮，军费-${marchCost}金，产出+${Math.floor(foodProd)}粮/+${Math.floor(goldProd)}金 → 粮${pl.food} 金${pl.gold}`);
+  }
+}
+
+// ==================== 战斗 ====================
+function resolveBattle(atkP, defP, atkArmy, defArmy, isSiege, city) {
+  const atkMode = gameState.players[atkP].battleMode || 'annihilate';
+  const defMode = gameState.players[defP].battleMode || 'retreat';
+  const combo = BATTLE_COMBOS[`${atkMode}_${defMode}`];
+
+  function sideCoef(army, isDef) {
+    const terrain = TERRAIN_GRID[army.row][army.col];
+    const onRiver = terrain === 'river';
+    let coef = 1.0;
+    if (army.ships.length > 0) {
+      const avg = army.ships.reduce((s, sh) => s + (isDef ? sh.def : sh.atk), 0) / army.ships.length;
+      coef = avg;
+      if (onRiver) {
+        const wAvg = army.ships.reduce((s, sh) => s + (sh.riverBonus || 1), 0) / army.ships.length;
+        coef *= wAvg;
+        coef += 0.2; // 河流地形加成
+      } else {
+        const lAvg = army.ships.reduce((s, sh) => s + (sh.landPenalty || 1), 0) / army.ships.length;
+        coef *= lAvg;
+        coef -= 0.2; // 登陆惩罚
+        if (isSiege && !isDef && army.ships.some(s => s.siegeAtk)) coef *= 1.1;
+      }
+    } else {
+      if (onRiver && !bridgeAt(army.row, army.col)) coef -= 0.2; // 渡河惩罚
+    }
+    if (terrain === 'mountain') coef += isDef ? 0.25 : -0.3;
+    return coef;
+  }
+
+  let atkCoef = sideCoef(atkArmy, false) * combo.atk;
+  let defCoef = sideCoef(defArmy, true) * combo.def;
+
+  if (isSiege && city) {
+    defCoef += cityDefCoef(city);
+    const defOnRiver = TERRAIN_GRID[defArmy.row][defArmy.col] === 'river';
+    if (city.waterExtra && defOnRiver) defCoef += city.waterExtra;
+    if (city.streamBonus) defCoef += city.streamBonus;
+    // 无重型楼船攻城系数锁定0.3
+    if (!atkArmy.ships.some(s => s.siegeAtk)) atkCoef = Math.min(atkCoef, 0.3);
+  }
+
+  // 赤字惩罚
+  if (gameState.players[atkP].deficitCount >= 2) atkCoef -= 0.15;
+  if (gameState.players[defP].deficitCount >= 2) defCoef -= 0.15;
+
+  atkCoef *= globalCoef(atkP);
+  defCoef *= globalCoef(defP);
+  atkCoef = Math.max(0.05, atkCoef);
+  defCoef = Math.max(0.05, defCoef);
+
+  const atkOsc = 0.85 + Math.random() * 0.3;
+  const defOsc = 0.85 + Math.random() * 0.3;
+  const atkPower = atkArmy.troops * atkCoef * atkOsc;
+  const defPower = defArmy.troops * defCoef * defOsc;
+
+  const ratio = Math.min(atkPower, defPower) / Math.max(atkPower, defPower);
+  const atkStronger = atkPower >= defPower;
+  const bothAnnihilate = (atkMode === 'annihilate' && defMode === 'annihilate');
+  const bothRetreat    = (atkMode === 'retreat'    && defMode === 'retreat');
+  const isAnnihilate = bothAnnihilate;
+  const isRetreat    = bothRetreat;
+  const isMixed      = !bothAnnihilate && !bothRetreat;
+  const table = isAnnihilate ? ANNIHILATE_TABLE : RETREAT_TABLE;
+  let bracket = table[table.length - 1];
+  for (const b of table) if (ratio >= b.range[0] && ratio < b.range[1]) { bracket = b; break; }
+
+  let strongWinProb = bracket.win;
+  if (isMixed) strongWinProb = Math.max(0.5, bracket.win - 0.10);
+
+  const strongWins = strongWinProb >= 1.0 ? true : Math.random() <= strongWinProb;
+  const strongP = atkStronger ? atkP : defP;
+  const winnerP = strongWins ? strongP : (strongP === atkP ? defP : atkP);
+
+  let wRetain, lRetain;
+  if (isAnnihilate) {
+    wRetain = bracket.rMin + Math.random() * (bracket.rMax - bracket.rMin);
+    lRetain = 0;
+  } else if (isRetreat) {
+    lRetain = bracket.lMin + Math.random() * (bracket.lMax - bracket.lMin);
+    wRetain = 1.0 - bracket.wLoss;
+  } else {
+    // 混合模式：攻方全歼(胜方强攻) vs 守方拉扯(败方撤退)
+    wRetain = bracket.rMin + Math.random() * (bracket.rMax - bracket.rMin);
+    lRetain = bracket.lMin + Math.random() * (bracket.lMax - bracket.lMin);
+  }
+
+  const winnerArmy = winnerP === atkP ? atkArmy : defArmy;
+  const loserArmy  = winnerP === atkP ? defArmy : atkArmy;
+  winnerArmy.troops = Math.floor(winnerArmy.troops * wRetain);
+  loserArmy.troops  = Math.floor(loserArmy.troops  * lRetain);
+
+  let captured = false;
+  if (isSiege && city && winnerP === atkP) {
+    captured = captureCity(city, atkP);
+    // 破城连锁：守军额外损耗10%并溃逃出城
+    loserArmy.troops = Math.floor(loserArmy.troops * 0.9);
+    loserArmy.garrisoned = false;
+    // 攻方入驻城池
+    winnerArmy.row = city.row; winnerArmy.col = city.col;
+    winnerArmy.garrisoned = true; winnerArmy.roundsAway = 0;
+  }
+
+  return { winnerP, atkPower, defPower, ratio, combo, atkCoef, defCoef, atkOsc, defOsc, wRetain, lRetain, captured, isAnnihilate, isRetreat, isMixed, bracket, isSiege, city };
+}
+
+function captureCity(city, newOwner) {
+  const oldOwner = city.owner;
+  city.owner = newOwner;
+  city.level = Math.max(1, city.level - 1);
+  gameState.players[newOwner].prestige += city.prestigeValue;
+  gameState.players[newOwner].prestigeCoef = Math.min(gameState.players[newOwner].prestigeCoef + city.prestigeCoef, 0.35);
+  gameState.players[oldOwner].prestige = Math.max(0, gameState.players[oldOwner].prestige - city.prestigeValue);
+  gameState.players[oldOwner].prestigeCoef = Math.max(0, gameState.players[oldOwner].prestigeCoef - city.prestigeCoef);
+  return true;
+}
+
+// 合并同一玩家在同一格的所有军团为一支
+function mergeArmies(p) {
+  const byCell = {};
+  for (const a of gameState.armies[p]) {
+    if (a.row == null) continue;
+    const k = `${a.row},${a.col}`;
+    if (!byCell[k]) { byCell[k] = a; continue; }
+    byCell[k].troops += a.troops;
+    byCell[k].ships = byCell[k].ships.concat(a.ships);
+    a.troops = 0;
+  }
+  gameState.armies[p] = gameState.armies[p].filter(a => a.troops > 0 || a.row == null);
+}
+
+function resolveAllBattles() {
+  mergeArmies(1); mergeArmies(2);
+  const results = [];
+  const engaged = new Set(); // 已交战军团，防止重复结算
+
+  // 1) 攻城战：攻方军团处于敌城格 或 敌城相邻格，且该城有守军/无守军
+  for (const city of gameState.cities) {
+    const defP = city.owner;
+    const atkP = defP === 1 ? 2 : 1;
+    const attackers = gameState.armies[atkP].filter(a =>
+      a.row != null && a.troops > 0 && !engaged.has(a) &&
+      dist(a.row, a.col, city.row, city.col) <= 1);
+    if (!attackers.length) continue;
+    const defenders = armiesAt(city.row, city.col, defP).filter(a => !engaged.has(a));
+    if (defenders.length) {
+      // 多攻一守：攻方兵力合并结算
+      const atkArmy = attackers[0];
+      for (let i = 1; i < attackers.length; i++) {
+        atkArmy.troops += attackers[i].troops;
+        atkArmy.ships = atkArmy.ships.concat(attackers[i].ships);
+        attackers[i].troops = 0;
+      }
+      attackers.forEach(a => engaged.add(a));
+      defenders.forEach(a => engaged.add(a));
+      results.push(resolveBattle(atkP, defP, atkArmy, defenders[0], true, city));
+    } else {
+      // 无守军 → 直接占领
+      captureCity(city, atkP);
+      attackers.forEach(a => { engaged.add(a); a.row = city.row; a.col = city.col; a.garrisoned = true; a.roundsAway = 0; });
+      results.push({ autoCapture: true, city, newOwner: atkP });
+      addLog('combat', `🏰 ${city.name} 无守军，被玩家${atkP} 直接占领！`);
+    }
+  }
+
+  // 2) 野战：双方军团相邻（含同格）即交战
+  for (const a1 of gameState.armies[1]) {
+    if (a1.row == null || a1.troops <= 0 || engaged.has(a1)) continue;
+    for (const a2 of gameState.armies[2]) {
+      if (a2.row == null || a2.troops <= 0 || engaged.has(a2)) continue;
+      if (dist(a1.row, a1.col, a2.row, a2.col) <= 1) {
+        engaged.add(a1); engaged.add(a2);
+        // 主动逼近方为攻方（行军状态者优先）
+        const atkP = !a1.garrisoned && a2.garrisoned ? 1 : (!a2.garrisoned && a1.garrisoned ? 2 : 1);
+        const atkArmy = atkP === 1 ? a1 : a2;
+        const defArmy = atkP === 1 ? a2 : a1;
+        results.push(resolveBattle(atkP, atkP === 1 ? 2 : 1, atkArmy, defArmy, false, null));
+        break;
+      }
+    }
+  }
+
+  // 清理
+  for (let p = 1; p <= 2; p++) gameState.armies[p] = gameState.armies[p].filter(a => a.troops > 0);
+
+  // 弹窗展示
+  let html = '<h3>⚔️ 战斗结算</h3>';
+  if (!results.length) html += '<div class="result-row">本回合无战斗。</div>';
+  results.forEach((res, i) => {
+    if (res.autoCapture) {
+      html += `<div style="margin:8px 0;padding:8px;background:#141f33;border-radius:6px;">
+        🏰 <b>${res.city.name}</b> 被玩家${res.newOwner} 不战而占！+${res.city.prestigeValue}威望</div>`;
+      return;
+    }
+    const modeLabel = res.isAnnihilate ? '全歼' : (res.isRetreat ? '拉扯' : '混合');
+    html += `<div style="margin:8px 0;padding:8px;background:#141f33;border-radius:6px;">
+      <b>战斗${i+1}${res.isSiege ? `（攻城·${res.city.name}）` : '（野战）'} · ${res.combo.desc}</b><br>
+      <div class="result-row">攻方战力 ${res.atkPower.toFixed(1)}（系数${res.atkCoef.toFixed(2)} × 震荡${res.atkOsc.toFixed(2)}）</div>
+      <div class="result-row">守方战力 ${res.defPower.toFixed(1)}（系数${res.defCoef.toFixed(2)} × 震荡${res.defOsc.toFixed(2)}）</div>
+      <div class="result-row">战力比 ${res.ratio.toFixed(2)} ｜ 模式：${modeLabel}</div>
+      <div class="result-row winner">🏆 玩家${res.winnerP} 获胜！胜方留存${(res.wRetain*100).toFixed(0)}%，败方留存${(res.lRetain*100).toFixed(0)}%</div>
+      ${res.captured ? `<div class="result-row" style="color:#ffd54f;">🏰 ${res.city.name} 被攻破！威望+${res.city.prestigeValue}</div>` : ''}
+    </div>`;
+    addLog('combat', `战斗${i+1}: 攻${res.atkPower.toFixed(0)} vs 守${res.defPower.toFixed(0)} → 玩家${res.winnerP}胜${res.captured ? '，破城！' : ''}`);
+  });
+
+  // 终局
+  if (getCities(1).length === 0) { gameState.gameOver = true; gameState.winner = 2; }
+  if (getCities(2).length === 0) { gameState.gameOver = true; gameState.winner = 1; }
+  if (!gameState.gameOver) {
+    const p1Alive = gameState.armies[1].some(a => a.troops > 0) || gameState.cities.some(c => c.owner === 1);
+    const p2Alive = gameState.armies[2].some(a => a.troops > 0) || gameState.cities.some(c => c.owner === 2);
+    if (!p1Alive) { gameState.gameOver = true; gameState.winner = 2; html += `<div class="result-row" style="color:#ef5350;">玩家1已无任何抵抗力量，宣告战败！</div>`; }
+    if (!p2Alive) { gameState.gameOver = true; gameState.winner = 1; html += `<div class="result-row" style="color:#ef5350;">玩家2已无任何抵抗力量，宣告战败！</div>`; }
+  }
+  if (gameState.gameOver) {
+    html += `<div class="result-row winner" style="font-size:1.3em;text-align:center;margin-top:10px;">🏆 玩家${gameState.winner} 攻陷全部城池，获得最终胜利！</div>`;
+    addLog('win', `玩家${gameState.winner} 获得最终胜利！`);
+  }
+  html += '<div style="text-align:center;margin-top:12px;"><button class="btn btn-primary" onclick="closeBattleModal()">确认</button></div>';
+  document.getElementById('battleModalContent').innerHTML = html;
+  document.getElementById('battleModal').classList.add('show');
+
+  gameState.phase = 'endturn';
+  renderAll();
+}
+
+// ==================== 地图渲染 ====================
+const TER_ICON = { plains:'', forest:'🌲', river:'', mountain:'' };
+function renderMap() {
+  const grid = document.getElementById('mapGrid');
+  let html = '';
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const ter = TERRAIN_GRID[r][c];
+      const city = cityAt(r, c);
+      let cls = `cell ter-${ter}`;
+      let inner = `<div class="t">${TER_ICON[ter]}</div>`;
+
+      if (city) {
+        const lost = false;
+        cls += city.owner === 1 ? ' own1' : ' own2';
+        const stars = '★'.repeat(city.level);
+        inner += `<div class="city-mark"><span class="castle">🏰</span><span class="cname">${city.name}${stars}</span></div>`;
+      }
+      if (bridgeAt(r, c)) inner += `<div class="bridge-mark"></div>`;
+
+      const a1 = armiesAt(r, c, 1), a2 = armiesAt(r, c, 2);
+      const p1Has = a1.length > 0 && gameState.phase === 'deploy' && gameState.currentPlayer === 1;
+      const p2Has = a2.length > 0 && gameState.phase === 'deploy' && gameState.currentPlayer === 2;
+      if (a1.length) inner += `<div class="army-badge b1 pos-a" ${p1Has?`draggable="true" data-map-army="1" data-idx="${getArmyIndexAt(1, r, c)}" ondragstart="dragStartFromMap(event, 1, ${getArmyIndexAt(1, r, c)})" ondragend="dragEndArmy(event)"`:''}>${sumTroops(a1)}${hasShips(a1)?'⛵':''}</div>`;
+      if (a2.length) inner += `<div class="army-badge b2 pos-b" ${p2Has?`draggable="true" data-map-army="2" data-idx="${getArmyIndexAt(2, r, c)}" ondragstart="dragStartFromMap(event, 2, ${getArmyIndexAt(2, r, c)})" ondragend="dragEndArmy(event)"`:''}>${sumTroops(a2)}${hasShips(a2)?'⛵':''}</div>`;
+
+      // 交战点标记：双方相邻
+      if ((a1.length && hasEnemyNear(r, c, 1)) || (a2.length && hasEnemyNear(r, c, 2))) {
+        inner += `<div class="battle-mark">⚔️</div>`;
+      }
+
+      // 部署阶段：可达格绿色高亮，可攻击目标红色高亮，不可达格压暗
+      if (gameState.phase === 'deploy' && gameState.selectedArmy >= 0 && gameState.currentPlayer > 0) {
+        const p = gameState.currentPlayer;
+        const army = gameState.armies[p][gameState.selectedArmy];
+        if (army) {
+          if (army.row === r && army.col === c) cls += ' selected';
+          const ep = p === 1 ? 2 : 1;
+          const isEnemyTarget = armiesAt(r, c, ep).length > 0 || (city && city.owner === ep);
+          if (canReach(army, p, r, c)) {
+            cls += isEnemyTarget ? ' target-enemy' : ' reach';
+          } else if (army.row != null) {
+            cls += ' no-reach';
+          }
+        }
+      }
+      // 搭桥模式：河流格高亮提示
+      if (gameState.phase === 'operate' && gameState.bridgeMode && gameState.currentPlayer > 0) {
+        if (ter === 'river' || bridgeAt(r, c)) cls += ' reach';
+      }
+      html += `<div class="${cls}" onclick="mapClick(${r},${c})" 
+        ondragover="dragOverCell(event, ${r}, ${c})" 
+        ondragleave="dragLeaveCell(event, ${r}, ${c})"
+        ondrop="dropOnCell(event, ${r}, ${c})"
+        title="(${r},${c}) ${terName(ter)}${city ? ' · '+city.name : ''}">${inner}</div>`;
+    }
+  }
+  grid.innerHTML = html;
+}
+function sumTroops(arr) { return arr.reduce((s,a) => s + a.troops, 0); }
+function hasShips(arr) { return arr.some(a => a.ships.length > 0); }
+function terName(t) { return { plains:'平原', forest:'森林', river:'河流', mountain:'山脉' }[t]; }
+
+// ==================== 面板渲染 ====================
+function renderPanels() {
+  for (let p = 1; p <= 2; p++) {
+    const pl = gameState.players[p];
+    const deficit = pl.food < 0 || pl.gold < 0;
+    let html = `
+      <div class="player-header"><span class="player-name">${p===1?'🔵':'🔴'} 玩家${p}</span>
+      <span style="font-size:0.7em;color:#78909c;">${gameState.currentPlayer===p?'✏️ 操作中':'⏳ 等待'}</span></div>
+      <div class="resource-row">
+        <span class="resource-item"><span class="dot food"></span>粮食 <b>${pl.food}</b></span>
+        <span class="resource-item"><span class="dot gold"></span>金币 <b>${pl.gold}</b></span>
+        <span class="resource-item"><span class="dot prestige"></span>威望 <b>${pl.prestige}</b></span>
+        <span class="resource-item">兵量 <b>${getTroops(p)}/${getCap(p)}</b></span>
+        <span class="resource-item">全局系数 <b>${globalCoef(p).toFixed(2)}</b></span>
+        ${deficit ? '<span style="color:#ef5350;">⚠️ 赤字</span>' : ''}
+      </div>
+      <div class="sec-title">🏰 城池</div>`;
+    gameState.cities.filter(c => c.id.startsWith(p + '_')).forEach(c => {
+      const lost = c.owner !== p;
+      const used = gameState.armies[p].reduce((s,a) => s + a.troops, 0);
+      const pct = Math.min(100, (used / c.cap) * 100);
+      html += `<div class="city-card ${lost?'lost':''}">
+        <span><span class="cn">${c.name}</span> <span class="lv">Lv.${c.level}</span></span>
+        <span class="cs">上限${c.cap} 防系${cityDefCoef(c).toFixed(2)}${c.waterExtra?` 水+${c.waterExtra}`:''}${c.streamBonus?` 支流+${c.streamBonus}`:''}</span>
+        ${lost ? '<span style="color:#ef5350;">已失陷</span>' : `<span class="cb">(${c.row},${c.col})</span>`}
+        <div class="progress-bar" title="兵力占用 ${used}/${c.cap}"><div class="progress-fill" style="width:${pct}%"></div></div>
+      </div>`;
+    });
+    html += `<div class="sec-title">⚔️ 军团（可拖拽至地图）</div>`;
+    gameState.armies[p].forEach((a, i) => {
+      const sel = gameState.selectedArmy === i && gameState.currentPlayer === p;
+      const canDrag = gameState.phase === 'deploy' && gameState.currentPlayer === p;
+      html += `<div class="troop-card ${sel?'sel':''}" ${canDrag?`draggable="true" data-army="${i}" data-player="${p}"`:''}
+        ${canDrag?`ondragstart="dragStartArmy(event, ${p}, ${i})" ondragend="dragEndArmy(event)"`:''}>
+        <span><b>军团${i+1}</b> ${a.troops}兵 ${a.ships.length ? `⛵×${a.ships.length}` : ''}
+        <span class="ts">${a.ships.map(s=>s.name).join('、')}</span></span>
+        <span style="font-size:0.68em;color:#78909c;">${a.row==null?'未部署':`(${a.row},${a.col})`} ${a.garrisoned?'🏰驻守':`行军${a.roundsAway||0}回合`}</span>
+        ${gameState.phase==='deploy' && gameState.currentPlayer===p ? `<button class="btn btn-warning btn-sm" onclick="selectArmy(${i})">${sel?'取消':'选择'}</button>` : ''}
+      </div>`;
+    });
+    if (!gameState.armies[p].length) html += '<div style="color:#546e7a;font-size:0.72em;">暂无军团</div>';
+    document.getElementById(`panelP${p}`).innerHTML = html;
+  }
+}
+
+// ==================== 操作区渲染 ====================
+function renderActions() {
+  const grid = document.getElementById('actionGrid');
+  const title = document.getElementById('actionTitle');
+  let html = '', phaseName = '';
+  const phase = gameState.phase;
+
+  if (gameState.gameOver) {
+    phaseName = '🏆 游戏结束';
+    html = `<div class="action-card"><h4>玩家${gameState.winner} 获胜！</h4><button class="btn btn-primary btn-sm" onclick="resetGame()">重新开始</button></div>`;
+  } else if (phase === 'economy') {
+    phaseName = '经济结算（自动）→ 点击下一阶段';
+    html = '<div class="action-card"><h4>💰 经济结算</h4><label>兵量维持、行军军费、资源产出已自动结算，点击「下一阶段」进入运营</label></div>';
+  } else if (phase === 'operate') {
+    phaseName = '运营阶段（征兵/造船/升级/浮桥）';
+    html = renderOperate();
+  } else if (phase === 'deploy') {
+    phaseName = '行军部署（选择军团→点击地图）';
+    html = renderDeploy();
+  } else if (phase === 'tactic') {
+    phaseName = '双盲战法选择';
+    html = renderTactic();
+  } else if (phase === 'battle') {
+    phaseName = '战斗结算';
+    html = '<div class="action-card"><h4>⚔️ 战斗结算</h4><button class="btn btn-danger btn-sm" onclick="resolveAllBattles()">执行战斗结算</button></div>';
+  } else if (phase === 'endturn') {
+    phaseName = '回合收尾';
+    html = '<div class="action-card"><h4>🌙 回合结束</h4><button class="btn btn-success btn-sm" onclick="endTurn()">进入下一回合</button></div>';
+  }
+  title.textContent = `📋 ${phaseName}`;
+  grid.innerHTML = html;
+
+  // 提示
+  let hint = '';
+  if (phase === 'deploy' && gameState.currentPlayer > 0) {
+    hint = gameState.selectedArmy >= 0
+      ? `玩家${gameState.currentPlayer}：点击地图格，或拖拽军团至目标位置（绿=可达/红=攻击）`
+      : `玩家${gameState.currentPlayer}：拖拽军团卡片或地图上的军团徽章至目标格；或先点「选择」再点地图`;
+  } else if (phase === 'operate' && gameState.bridgeMode) {
+    hint = `玩家${gameState.currentPlayer}：拖拽「浮桥」按钮或点击河流格搭建浮桥（50金）`;
+  }
+  document.getElementById('mapHint').textContent = hint;
+}
+
+function renderOperate() {
+  const cp = gameState.currentPlayer;
+  if (cp === 0) {
+    return `<div class="action-card"><h4>选择操作玩家</h4>
+      <button class="btn btn-primary btn-sm" onclick="setOp(1)">玩家1 操作</button>
+      <button class="btn btn-danger btn-sm" onclick="setOp(2)">玩家2 操作</button></div>`;
+  }
+  const pl = gameState.players[cp];
+  const deficit = pl.food < 0 || pl.gold < 0;
+  let html = `<div class="action-card"><h4>🔹 玩家${cp} 征兵</h4>
+    <div class="input-row"><input type="number" id="recruitN" value="10" min="1" style="width:60px;">
+    <select id="recruitArmy">${gameState.armies[cp].map((a,i)=>`<option value="${i}">军团${i+1}(${a.troops}兵)</option>`).join('')}<option value="-1">新军团</option></select>
+    <button class="btn btn-success btn-sm" onclick="recruit(${cp})" ${deficit?'disabled':''}>招募</button></div>
+    <label>每兵 粮20+金10 ｜ 上限 ${getCap(cp)}</label></div>`;
+
+  html += `<div class="action-card"><h4>🔹 玩家${cp} 建造战船</h4>
+    <div class="input-row"><select id="shipSel">
+      <option value="light">轻型侦察艇 粮30金20</option>
+      <option value="medium">中型突击战船 粮60金50</option>
+      <option value="galley">桨帆战舰 粮80金65</option>
+      <option value="heavy">重型攻坚楼船 粮120金100</option></select>
+    <select id="shipArmy">${gameState.armies[cp].map((a,i)=>`<option value="${i}">军团${i+1}</option>`).join('')}<option value="-1">新军团</option></select>
+    <button class="btn btn-info btn-sm" onclick="buildShip(${cp})" ${deficit?'disabled':''}>建造</button></div>
+    <label>重型楼船需拥有滨河主城</label></div>`;
+
+  html += `<div class="action-card"><h4>🔹 玩家${cp} 城池升级</h4>
+    <div class="input-row"><select id="citySel">${getCities(cp).filter(c=>c.level<3).map(c=>`<option value="${c.id}">${c.name} Lv${c.level}→${c.level+1} 金${(c.level+1)*30}</option>`).join('')}</select>
+    <button class="btn btn-warning btn-sm" onclick="upgradeCity(${cp})" ${deficit?'disabled':''}>升级</button></div>
+    <label>每级 区位系数+0.05 / 产出+0.2倍</label></div>`;
+
+  html += `<div class="action-card"><h4>🔹 玩家${cp} 浮桥（50金）</h4>
+    <button class="btn ${gameState.bridgeMode?'btn-danger':'btn-info'} btn-sm" 
+      ${gameState.bridgeMode?'draggable="true" ondragstart="dragBridgeStart(event)"':''}
+      onclick="toggleBridgeMode()">${gameState.bridgeMode?'拖拽至河流格放置 / 点击取消':'进入搭桥模式'}</button>
+    <label>搭桥后点击或拖拽河流格放置，消除渡河惩罚，陆军可通行</label></div>`;
+
+  if (gameState.armies[cp].length >= 2) {
+    html += `<div class="action-card"><h4>🔹 玩家${cp} 军团调兵</h4>
+      <div class="input-row"><select id="transferFrom">${gameState.armies[cp].map((a,i)=>`<option value="${i}">源军团${i+1}(${a.troops}兵${a.ships.length?'/'+a.ships.length+'船':''})</option>`).join('')}</select>
+      <select id="transferTo">${gameState.armies[cp].map((a,i)=>`<option value="${i}">目标军团${i+1}(${a.troops}兵${a.ships.length?'/'+a.ships.length+'船':''})</option>`).join('')}</select>
+      <input type="number" id="transferN" value="10" min="1" style="width:60px;">
+      <button class="btn btn-sm" onclick="transferTroops(${cp})">转兵</button></div>
+      <label>同一军团之间可调拨兵力</label></div>`;
+  }
+
+  if (gameState.armies[cp].length >= 1) {
+    html += `<div class="action-card"><h4>🔹 玩家${cp} 解散军团</h4>
+      <div class="input-row"><select id="disbandArmy">${gameState.armies[cp].map((a,i)=>`<option value="${i}">军团${i+1}(${a.troops}兵${a.ships.length?'/'+a.ships.length+'船':''}${a.garrisoned?'/驻守':''})</option>`).join('')}</select>
+      <button class="btn btn-danger btn-sm" onclick="disbandArmy(${cp})">解散</button></div>
+      <label>解散后兵力与战船损失（不回收资源）</label></div>`;
+  }
+
+  html += `<div class="action-card"><h4>🔹 玩家${cp} 战力预估</h4>
+    <div class="input-row"><select id="estAtk">${gameState.armies[cp].map((a,i)=>`<option value="${i}">我方军团${i+1}(${a.troops}兵${a.ships.length?'/船':''})</option>`).join('')}</select>
+    <select id="estDef">${[1,2].filter(x=>x!==cp).flatMap(x=>gameState.armies[x].map((a,i)=>`<option value="${x+','+i}">P${x}军团${i+1}(${a.troops}兵${a.ships.length?'/船':''})</option>`)).join('')}</select>
+    <button class="btn btn-sm" onclick="estimateBattle(${cp})">预估</button></div>
+    <label>模拟一次交战（100次取胜率中位数）</label></div>`;
+
+  html += `<div class="action-card"><h4>✅ 完成运营</h4>
+    <button class="btn btn-primary btn-sm" onclick="finishOp()">确认完成</button></div>`;
+  return html;
+}
+
+function renderDeploy() {
+  const cp = gameState.currentPlayer;
+  if (cp === 0) {
+    return `<div class="action-card"><h4>选择部署玩家</h4>
+      <button class="btn btn-primary btn-sm" onclick="setOp(1)">玩家1 部署</button>
+      <button class="btn btn-danger btn-sm" onclick="setOp(2)">玩家2 部署</button></div>`;
+  }
+  return `<div class="action-card"><h4>🔹 玩家${cp} 部署说明</h4>
+    <label>① 军团列表点「选择」<br>② <span style="color:#66bb6a;">绿格=可达</span>，<span style="color:#ff5252;">红格=可攻击目标</span><br>③ 移动力：陆军3格 / 舰队5格<br>④ 与敌军相邻即交战；逼近敌城相邻格即攻城<br>战船禁入山脉；陆军过河需浮桥</label></div>
+    <div class="action-card"><h4>✅ 完成部署</h4>
+    <button class="btn btn-primary btn-sm" onclick="finishDeploy()">确认完成</button></div>`;
+}
+
+function renderTactic() {
+  let html = '';
+  for (let p = 1; p <= 2; p++) {
+    const sel = gameState.players[p].battleMode;
+    html += `<div class="action-card"><h4>${p===1?'🔵':'🔴'} 玩家${p} 秘密选择</h4>
+      <div style="font-size:0.7em;color:${sel?'#66bb6a':'#ef5350'};margin-bottom:4px;">${sel?'✔ 已锁定（对方不可见）':'⚠ 未选择'}</div>
+      <button class="btn btn-danger btn-sm" onclick="pickTactic(${p},'annihilate')" ${sel?'disabled':''}>全歼模式</button>
+      <button class="btn btn-info btn-sm" onclick="pickTactic(${p},'retreat')" ${sel?'disabled':''}>半数逃跑</button></div>`;
+  }
+  html += `<div class="action-card"><h4>⚔️ 揭晓开战</h4>
+    <button class="btn btn-primary btn-sm" onclick="confirmTactics()" ${!gameState.players[1].battleMode||!gameState.players[2].battleMode?'disabled':''}>双方确认 → 战斗</button></div>`;
+  return html;
+}
+
+// ==================== 日志渲染 ====================
+function renderLogs() {
+  document.getElementById('logEntries').innerHTML =
+    gameState.logs.slice(-25).map(l => `<div class="log-entry ${l.type}">[回合${l.turn}] ${l.msg}</div>`).join('');
+}
+function addLog(type, msg) {
+  gameState.logs.push({ type, msg, turn: gameState.turn });
+  const el = document.getElementById('logEntries');
+  if (el) { renderLogs(); el.parentElement.scrollTop = el.parentElement.scrollHeight; }
+}
+
+function renderAll() {
+  renderMap();
+  document.getElementById('turnInfo').textContent = `回合 ${gameState.turn}`;
+  const names = { economy:'经济结算', operate:'运营阶段', deploy:'行军部署', tactic:'双盲战法', battle:'战斗结算', endturn:'回合收尾' };
+  document.getElementById('turnPhase').textContent = `阶段：${names[gameState.phase]||''}`;
+  const bar = document.getElementById('phaseBar');
+  if (bar) {
+    [...bar.children].forEach(el => el.classList.toggle('active', el.dataset.phase === gameState.phase));
+  }
+  document.getElementById('btnNextPhase').disabled =
+    gameState.gameOver ||
+    (['operate','deploy'].includes(gameState.phase) && gameState.currentPlayer !== 0) ||
+    gameState.phase === 'tactic' || gameState.phase === 'battle';
+  document.getElementById('panelP1').classList.toggle('active', gameState.currentPlayer === 1);
+  document.getElementById('panelP2').classList.toggle('active', gameState.currentPlayer === 2);
+  renderPanels();
+  renderActions();
+  renderLogs();
+}
+
+// ==================== 拖拽系统 ====================
+let dragState = null; // { player, armyIdx, fromMap:bool, type:'army'|'bridge' }
+let justDragged = false;
+let justDraggedTimer = null;
+
+function armJustDragged() {
+  justDragged = true;
+  if (justDraggedTimer) clearTimeout(justDraggedTimer);
+  justDraggedTimer = setTimeout(() => { justDragged = false; }, 800);
+}
+
+function getArmyIndexAt(p, r, c) {
+  const arr = gameState.armies[p];
+  for (let i = 0; i < arr.length; i++) {
+    if (arr[i].row === r && arr[i].col === c) return i;
+  }
+  return -1;
+}
+
+function dragStartArmy(e, p, idx) {
+  dragState = { player: p, armyIdx: idx, fromMap: false, type: 'army' };
+  armJustDragged();
+  gameState.selectedArmy = idx;
+  e.target.classList.add('dragging');
+  try { e.dataTransfer.setData('text/plain', `army:${p}:${idx}`); } catch(e) {}
+  // 创建拖动幽灵
+  const army = gameState.armies[p][idx];
+  if (army) {
+    const ghost = document.createElement('div');
+    ghost.className = 'drag-ghost';
+    ghost.id = 'dragGhost';
+    ghost.textContent = `军团${idx+1} ${army.troops}兵${army.ships.length?' ⛵':''}`;
+    ghost.style.left = e.clientX + 'px';
+    ghost.style.top = e.clientY + 'px';
+    document.body.appendChild(ghost);
+    e.dataTransfer.setDragImage(new Image(), 0, 0);
+  }
+  renderMap();
+}
+
+function dragStartFromMap(e, p, idx) {
+  dragState = { player: p, armyIdx: idx, fromMap: true, type: 'army' };
+  armJustDragged();
+  gameState.selectedArmy = idx;
+  e.target.style.opacity = '0.4';
+  try { e.dataTransfer.setData('text/plain', `army:${p}:${idx}`); } catch(e) {}
+  const army = gameState.armies[p][idx];
+  if (army) {
+    const ghost = document.createElement('div');
+    ghost.className = 'drag-ghost';
+    ghost.id = 'dragGhost';
+    ghost.textContent = `军团${idx+1} ${army.troops}兵${army.ships.length?' ⛵':''}`;
+    ghost.style.left = e.clientX + 'px';
+    ghost.style.top = e.clientY + 'px';
+    document.body.appendChild(ghost);
+    e.dataTransfer.setDragImage(new Image(), 0, 0);
+  }
+  // 不调用renderMap() 以避免替换正在拖拽的DOM元素
+  // 可达格高亮由 dragOverCell 处理
+}
+
+function dragBridgeStart(e) {
+  dragState = { player: gameState.currentPlayer, type: 'bridge' };
+  armJustDragged();
+  try { e.dataTransfer.setData('text/plain', 'bridge'); } catch(e) {}
+  const ghost = document.createElement('div');
+  ghost.className = 'drag-ghost';
+  ghost.id = 'dragGhost';
+  ghost.textContent = '🌉 浮桥（50金）';
+  ghost.style.background = 'linear-gradient(160deg,#5f4630,#3e2f1f)';
+  ghost.style.left = e.clientX + 'px';
+  ghost.style.top = e.clientY + 'px';
+  document.body.appendChild(ghost);
+  e.dataTransfer.setDragImage(new Image(), 0, 0);
+}
+
+function dragEndArmy(e) {
+  dragState = null;
+  const ghost = document.getElementById('dragGhost');
+  if (ghost) ghost.remove();
+  document.querySelectorAll('.cell.drag-over, .cell.drag-no').forEach(el => {
+    el.classList.remove('drag-over', 'drag-no');
+  });
+  const els = document.querySelectorAll('.troop-card.dragging');
+  els.forEach(el => el.classList.remove('dragging'));
+  document.querySelectorAll('.army-badge').forEach(el => {
+    el.style.opacity = '';
+  });
+}
+
+function isDropValid(p, army, r, c) {
+  const ter = TERRAIN_GRID[r][c];
+  const hasShip = army.ships.length > 0;
+  if (ter === 'mountain' && hasShip) return { valid: false, reason: '战船无法驶入山脉' };
+  if (ter === 'river' && !hasShip && !bridgeAt(r, c)) return { valid: false, reason: '陆军渡河需要浮桥' };
+  if (!canReach(army, p, r, c)) return { valid: false, reason: '超出移动范围' };
+  return { valid: true };
+}
+
+function dragOverCell(e, r, c) {
+  e.preventDefault();
+  if (!dragState) return;
+  const cell = e.currentTarget;
+  cell.classList.remove('drag-over', 'drag-no');
+  if (dragState.type === 'bridge') {
+    if (gameState.phase !== 'operate' || !gameState.bridgeMode) return;
+    const p = dragState.player;
+    if (p !== gameState.currentPlayer) return;
+    const ter = TERRAIN_GRID[r][c];
+    const existing = bridgeAt(r, c);
+    if (ter === 'river' || existing) cell.classList.add('drag-over');
+    else cell.classList.add('drag-no');
+  } else {
+    if (gameState.phase !== 'deploy') return;
+    const { player, armyIdx } = dragState;
+    if (player !== gameState.currentPlayer) return;
+    const army = gameState.armies[player][armyIdx];
+    if (!army) return;
+    const check = isDropValid(player, army, r, c);
+    cell.classList.add(check.valid ? 'drag-over' : 'drag-no');
+  }
+}
+
+function dragLeaveCell(e, r, c) {
+  e.currentTarget.classList.remove('drag-over', 'drag-no');
+}
+
+function dropOnCell(e, r, c) {
+  e.preventDefault();
+  if (!dragState) return;
+  const cell = e.currentTarget;
+  cell.classList.remove('drag-over', 'drag-no');
+  const ghost = document.getElementById('dragGhost');
+  if (ghost) ghost.remove();
+
+  if (dragState.type === 'bridge') {
+    if (gameState.phase !== 'operate' || !gameState.bridgeMode) {
+      dragState = null;
+      return;
+    }
+    const p = dragState.player;
+    if (p !== gameState.currentPlayer) { dragState = null; return; }
+    const ter = TERRAIN_GRID[r][c];
+    const existing = bridgeAt(r, c);
+    if (existing) {
+      gameState.bridges = gameState.bridges.filter(b => !(b.row === r && b.col === c));
+      addLog('system', `玩家${p} 拆除了(${r},${c})的浮桥`);
+    } else if (ter === 'river') {
+      if (gameState.players[p].gold < 50) { addLog('system', `玩家${p} 金币不足，搭桥失败`); dragState = null; return; }
+      gameState.players[p].gold -= 50;
+      gameState.bridges.push({ row: r, col: c });
+      addLog('econ', `玩家${p} 在(${r},${c})搭建浮桥，-50金`);
+    } else {
+      showTip('⛔ 浮桥只能建在河流格上');
+    }
+    dragState = null;
+    renderAll();
+    return;
+  }
+
+  // Army drop
+  if (gameState.phase !== 'deploy') { dragState = null; return; }
+  const { player, armyIdx } = dragState;
+  if (player !== gameState.currentPlayer) { dragState = null; return; }
+  const army = gameState.armies[player][armyIdx];
+  if (!army) { dragState = null; return; }
+  const check = isDropValid(player, army, r, c);
+  dragState = null;
+  if (!check.valid) {
+    showTip('⛔ ' + check.reason);
+    return;
+  }
+  armJustDragged();
+  gameState.selectedArmy = armyIdx;
+  mapClick(r, c);
+}
+
+// ==================== 交互 ====================
+function mapClick(r, c) {
+  if (gameState.gameOver) return;
+  const ter = TERRAIN_GRID[r][c];
+
+  // 搭桥模式
+  if (gameState.phase === 'operate' && gameState.bridgeMode && gameState.currentPlayer > 0) {
+    const p = gameState.currentPlayer;
+    const existing = bridgeAt(r, c);
+    if (existing) {
+      gameState.bridges = gameState.bridges.filter(b => !(b.row === r && b.col === c));
+      addLog('system', `玩家${p} 拆除了(${r},${c})的浮桥`);
+    } else if (ter === 'river') {
+      if (gameState.players[p].gold < 50) { addLog('system', `玩家${p} 金币不足，搭桥失败`); return; }
+      gameState.players[p].gold -= 50;
+      gameState.bridges.push({ row: r, col: c });
+      addLog('econ', `玩家${p} 在(${r},${c})搭建浮桥，-50金`);
+    }
+    renderAll();
+    return;
+  }
+
+  // 部署模式
+  if (gameState.phase === 'deploy' && gameState.currentPlayer > 0 && gameState.selectedArmy >= 0) {
+    const p = gameState.currentPlayer;
+    const army = gameState.armies[p][gameState.selectedArmy];
+    if (!army) return;
+    // 同格跳过
+    if (army.row === r && army.col === c) {
+      gameState.selectedArmy = -1;
+      renderAll();
+      return;
+    }
+    const hasShip = army.ships.length > 0;
+    if (ter === 'mountain' && hasShip) { addLog('system', `⛔ 战船无法驶入山脉！`); renderAll(); return; }
+    if (ter === 'river' && !hasShip && !bridgeAt(r, c)) { addLog('system', `⛔ 陆军渡河需要浮桥！`); renderAll(); return; }
+    if (!canReach(army, p, r, c)) {
+      addLog('system', army.row == null
+        ? `⛔ 新军团只能部署在己方城池及相邻格！`
+        : `⛔ 超出移动范围（${army.ships.length ? '舰队5格' : '陆军3格'}）！`);
+      renderAll();
+      return;
+    }
+
+    const city = cityAt(r, c);
+    const enemyCity = city && city.owner !== p;
+    army.row = r; army.col = c;
+    if (city && city.owner === p) {
+      army.garrisoned = true; army.roundsAway = 0;
+      addLog('system', `玩家${p} 军团${gameState.selectedArmy+1} 驻守 ${city.name}`);
+    } else {
+      army.garrisoned = false;
+      if (army.roundsAway === 0) army.roundsAway = 1;
+      const nearEnemy = hasEnemyNear(r, c, p);
+      if (enemyCity) {
+        addLog('combat', `⚔️ 玩家${p} 军团${gameState.selectedArmy+1} 围攻 ${city.name}！`);
+      } else if (nearEnemy) {
+        addLog('combat', `⚔️ 玩家${p} 军团${gameState.selectedArmy+1} 逼近敌军，将爆发野战！`);
+      } else {
+        addLog('system', `玩家${p} 军团${gameState.selectedArmy+1} 行军至(${r},${c})`);
+      }
+    }
+    gameState.selectedArmy = -1;
+    renderAll();
+  }
+}
+
+function selectArmy(i) {
+  if (justDragged) { justDragged = false; return; }
+  gameState.selectedArmy = gameState.selectedArmy === i ? -1 : i;
+  renderAll();
+}
+
+function setOp(p) { gameState.currentPlayer = p; gameState.selectedArmy = -1; renderAll(); }
+
+function recruit(p) {
+  const n = parseInt(document.getElementById('recruitN').value) || 0;
+  const ai = parseInt(document.getElementById('recruitArmy').value);
+  const pl = gameState.players[p];
+  if (n <= 0) { addLog('system', `请输入有效招募数量`); return; }
+  const foodCost = n * 20, goldCost = n * 10;
+  if (getTroops(p) + n > getCap(p)) { addLog('system', `玩家${p} 超出兵量上限（${getCap(p)}）！`); return; }
+  if (pl.food < foodCost) { addLog('system', `玩家${p} 粮食不足（需${foodCost}）`); return; }
+  if (pl.gold < goldCost) { addLog('system', `玩家${p} 金币不足（需${goldCost}）`); return; }
+  pl.food -= foodCost; pl.gold -= goldCost;
+  if (ai === -1 || !gameState.armies[p][ai]) {
+    gameState.armies[p].push({ troops: n, ships: [], garrisoned: true, roundsAway: 0, row: null, col: null });
+  } else {
+    gameState.armies[p][ai].troops += n;
+  }
+  addLog('econ', `玩家${p} 招募${n}兵（-${n*20}粮 -${n*10}金）`);
+  renderAll();
+}
+
+function buildShip(p) {
+  const type = document.getElementById('shipSel').value;
+  const ai = parseInt(document.getElementById('shipArmy').value);
+  const def = SHIP_TYPES[type];
+  const pl = gameState.players[p];
+  if (def.unlock === 'main' && !getCities(p).some(c => c.type === 'main')) {
+    addLog('system', `玩家${p} 无滨河主城，无法建造重型楼船！`); return;
+  }
+  if (pl.food < def.foodCost || pl.gold < def.goldCost) { addLog('system', `玩家${p} 资源不足！`); return; }
+  pl.food -= def.foodCost; pl.gold -= def.goldCost;
+  const ship = { name: def.name, atk: def.atk, def: def.def, riverBonus: def.riverBonus, landPenalty: def.landPenalty, siegeAtk: def.siegeAtk||0 };
+  if (ai === -1 || !gameState.armies[p][ai]) {
+    gameState.armies[p].push({ troops: 0, ships: [ship], garrisoned: true, roundsAway: 0, row: null, col: null });
+  } else {
+    gameState.armies[p][ai].ships.push(ship);
+  }
+  addLog('econ', `玩家${p} 建造${def.name}（-${def.foodCost}粮 -${def.goldCost}金）`);
+  renderAll();
+}
+
+function upgradeCity(p) {
+  const id = document.getElementById('citySel').value;
+  const city = gameState.cities.find(c => c.id === id);
+  if (!city) return;
+  const cost = (city.level + 1) * 30;
+  if (gameState.players[p].gold < cost) { addLog('system', `玩家${p} 金币不足！`); return; }
+  gameState.players[p].gold -= cost;
+  city.level++;
+  addLog('econ', `玩家${p} 升级${city.name}至Lv.${city.level}（-${cost}金）`);
+  renderAll();
+}
+
+function toggleBridgeMode() {
+  if (justDragged) { justDragged = false; return; }
+  gameState.bridgeMode = !gameState.bridgeMode;
+  renderAll();
+}
+
+function transferTroops(p) {
+  const from = parseInt(document.getElementById('transferFrom').value);
+  const to = parseInt(document.getElementById('transferTo').value);
+  const n = parseInt(document.getElementById('transferN').value) || 0;
+  if (from === to) { addLog('system', '源与目标军团相同'); return; }
+  const src = gameState.armies[p][from];
+  const dst = gameState.armies[p][to];
+  if (!src || !dst) return;
+  if (n <= 0) { addLog('system', '请输入调拨数量'); return; }
+  const realN = Math.min(n, src.troops);
+  if (realN <= 0) { addLog('system', '源军团无兵力可调拨'); return; }
+  src.troops -= realN;
+  dst.troops += realN;
+  addLog('econ', `玩家${p}：军团${from+1}→军团${to+1} 调拨${realN}兵`);
+  renderAll();
+}
+
+function disbandArmy(p) {
+  const ai = parseInt(document.getElementById('disbandArmy').value);
+  const a = gameState.armies[p][ai];
+  if (!a) return;
+  const lostTroops = a.troops;
+  const lostShips = a.ships.length;
+  gameState.armies[p].splice(ai, 1);
+  addLog('system', `玩家${p} 解散军团${ai+1}：损失${lostTroops}兵${lostShips?'/'+lostShips+'战船':''}`);
+  renderAll();
+}
+
+function estimateBattle(p) {
+  const atkIdx = parseInt(document.getElementById('estAtk').value);
+  const defSel = document.getElementById('estDef').value.split(',').map(Number);
+  const defP = defSel[0], defIdx = defSel[1];
+  const atkArmy = gameState.armies[p][atkIdx];
+  const defArmy = gameState.armies[defP][defIdx];
+  if (!atkArmy || !defArmy || atkArmy.troops <= 0 || defArmy.troops <= 0) {
+    showTip('双方军团必须存在且有兵力');
+    return;
+  }
+  // 不修改游戏状态，纯计算
+  const savedAtk = { ...atkArmy, ships: atkArmy.ships.map(s=>({...s})) };
+  const savedDef = { ...defArmy, ships: defArmy.ships.map(s=>({...s})) };
+  let atkWins = 0, defWins = 0;
+  let winRetainAvg = 0, loseRetainAvg = 0;
+  const N = 200;
+  for (let i = 0; i < N; i++) {
+    const copyAtk = { ...savedAtk, ships: savedAtk.ships.map(s=>({...s})) };
+    const copyDef = { ...savedDef, ships: savedDef.ships.map(s=>({...s})) };
+    const res = resolveBattle(p, defP, copyAtk, copyDef, false, null);
+    if (res.winnerP === p) { atkWins++; winRetainAvg += res.wRetain; loseRetainAvg += res.lRetain; }
+    else { defWins++; winRetainAvg += res.lRetain; loseRetainAvg += res.wRetain; }
+  }
+  showTip(`攻方胜率 ${(atkWins/N*100).toFixed(0)}% | 胜方留存 ${(winRetainAvg/(atkWins||1)*100).toFixed(0)}% | 败方留存 ${(loseRetainAvg/(defWins||1)*100).toFixed(0)}%`);
+}
+
+function finishOp() {
+  gameState.bridgeMode = false;
+  if (gameState.currentPlayer === 1) { gameState.currentPlayer = 2; addLog('system', '玩家1运营完成 → 玩家2'); }
+  else { gameState.currentPlayer = 0; addLog('system', '双方运营完成'); }
+  renderAll();
+}
+
+function finishDeploy() {
+  gameState.selectedArmy = -1;
+  if (gameState.currentPlayer === 1) { gameState.currentPlayer = 2; addLog('system', '玩家1部署完成 → 玩家2'); }
+  else { gameState.currentPlayer = 0; addLog('system', '双方部署完成 → 战法选择'); gameState.phase = 'tactic'; }
+  renderAll();
+}
+
+function pickTactic(p, mode) {
+  gameState.players[p].battleMode = mode;
+  addLog('system', `玩家${p} 已秘密锁定战法`);
+  renderAll();
+}
+
+function confirmTactics() {
+  gameState.phase = 'battle';
+  addLog('system', `战法揭晓！P1【${BATTLE_MODES[gameState.players[1].battleMode].name}】vs P2【${BATTLE_MODES[gameState.players[2].battleMode].name}】`);
+  renderAll();
+}
+
+function nextPhase() {
+  if (gameState.gameOver) return;
+  if (gameState.phase === 'economy') { doEconomy(); gameState.phase = 'operate'; gameState.currentPlayer = 0; }
+  else if (gameState.phase === 'operate') { if (gameState.currentPlayer !== 0) return; gameState.phase = 'deploy'; }
+  else if (gameState.phase === 'endturn') { endTurn(); return; }
+  renderAll();
+}
+
+function endTurn() {
+  gameState.players[1].battleMode = null;
+  gameState.players[2].battleMode = null;
+  // 离城回合计时递增（军费梯度）
+  for (let p = 1; p <= 2; p++) {
+    gameState.armies[p].forEach(a => {
+      if (a.row != null && !a.garrisoned) a.roundsAway = (a.roundsAway || 0) + 1;
+    });
+  }
+  gameState.turn++;
+  gameState.phase = 'economy';
+  gameState.currentPlayer = 0;
+  addLog('system', `━━━ 第 ${gameState.turn} 回合 ━━━`);
+  renderAll();
+}
+
+function closeBattleModal() { document.getElementById('battleModal').classList.remove('show'); }
+function resetGame() { closeBattleModal(); initGame(); }
+
+document.addEventListener('keydown', (e) => {
+  if (gameState.gameOver) return;
+  if (e.key === 'Enter') {
+    if (!gameState.gameOver && !['tactic','battle'].includes(gameState.phase)) {
+      nextPhase();
+    }
+  } else if (e.key === 'Escape') {
+    gameState.selectedArmy = -1;
+    gameState.bridgeMode = false;
+    renderAll();
+  }
+});
+
+// 全局拖拽清理
+document.addEventListener('dragend', () => {
+  dragState = null;
+  const ghost = document.getElementById('dragGhost');
+  if (ghost) ghost.remove();
+  document.querySelectorAll('.cell.drag-over, .cell.drag-no').forEach(el => {
+    el.classList.remove('drag-over', 'drag-no');
+  });
+});
+
+initGame();
+</script>
+</body>
+</html>

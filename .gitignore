@@ -1,0 +1,11 @@
+# Python 缓存
+__pycache__/
+*.py[cod]
+
+# 临时文件
+*.tmp
+TRAE_任务分配.txt
+
+# 系统文件
+Thumbs.db
+.DS_Store
